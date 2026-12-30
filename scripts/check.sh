@@ -38,6 +38,9 @@ fi
 run go vet ./...
 if command -v golangci-lint >/dev/null 2>&1; then run golangci-lint run ./...; else echo "golangci-lint not installed — skipping"; fi
 if command -v gosec >/dev/null 2>&1; then run gosec -severity medium -quiet ./...; else echo "gosec not installed — skipping"; fi
+# A reachable advisory fails the gate: the JWT check parses untrusted input before
+# any signature is checked, so a fixed bug in its dependencies is not optional.
+if command -v govulncheck >/dev/null 2>&1; then run govulncheck ./...; else echo "govulncheck not installed — skipping (install: golang.org/x/vuln/cmd/govulncheck)"; fi
 
 # A real daemon for the tests. The developer's own ANAM_ settings must not steer a
 # test toward a live daemon, so every ANAM_ variable but the binary is dropped.

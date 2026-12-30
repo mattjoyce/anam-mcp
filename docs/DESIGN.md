@@ -24,7 +24,7 @@ Recorded at the first commit, 2026-10-10.
 | State | None worth recovering. A restart loses nothing; durable work lives in Anam |
 | The record's subject (2026-11-06, anam card 270a) | Anam renamed the record's person to its subject. `describe_record` answers `subject`, with no transition field, since no program reads the tool's answer. The adapter reads the status's `subject` and falls back to `person`, so it works against a daemon from before 270a (the rollback image answers only `person`), the 270a daemon (both, equal) and the alias-removal release (`subject` only). A write reads the status first, every time, and asserts the subject as `asserted_subject` when the status answered `subject`, else as `asserted_person`: a daemon that answers `subject` reads `asserted_subject`, and one from before 270a refuses it as an unknown field. A status naming neither refuses the write, as before |
 
-Added at the first code commit, 2026-10-11, made without Matt (he asked for sensible calls, noted):
+Added at the first code commit, 2026-10-11, made without the owner (who asked for sensible calls, noted):
 
 | Question | Decision |
 |---|---|
@@ -131,8 +131,8 @@ read-only. A model's
 reading of the words, as draft facts the person endorses, comes later under its own source
 (cards 158 to 161). Annotations mark it as adding without destroying, and idempotent.
 
-`save_fact` (card 177) is the second, on Matt's rule that a fact he instructs under an authorised
-token is his own, with high confidence. It saves a facet of any type the daemon knows, under the
+`save_fact` (card 177) is the second, on the owner's rule that a fact they instruct under an authorised
+token is their own, with high confidence. It saves a facet of any type the daemon knows, under the
 same `conversation` token, which the daemon scopes with `any_type`: it submits every type and
 owns no Definition. The tool fetches the type's Definition, names a required field that is
 missing and a fact-time that does not parse before the daemon sees the payload, and otherwise

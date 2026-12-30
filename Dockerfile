@@ -12,7 +12,7 @@
 # mounted file the nonroot user can read), ANAM_MCP_HTTP_ADDR and the two Access
 # variables come from the deployment. See the README's configuration table.
 
-FROM golang:1.25-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

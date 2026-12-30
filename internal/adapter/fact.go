@@ -38,7 +38,7 @@ var saveFactTool = &mcp.Tool{
 type SaveFactInput struct {
 	Type    string         `json:"type" jsonschema:"the facet type, dotted and namespaced, as describe_record lists it"`
 	Payload map[string]any `json:"payload" jsonschema:"the fields of the facet, exactly as the type's Definition names them (describe_type), holding the values the person gave or confirmed"`
-	Zone    string         `json:"zone,omitempty" jsonschema:"the zone the person is in, as your client knows it: an IANA name (Europe/London) or an offset (+01:00); pass it whenever you know it. A type timed by a wall clock is read in it, and the server adds source_time saying so; left out, the server's own zone is used. A type that reads every time in its own zone (a lab result, a blood pressure reading, a visit) takes only that zone, Australia/Sydney, and refuses another"`
+	Zone    string         `json:"zone,omitempty" jsonschema:"the zone the person is in, as your client knows it: an IANA name (Europe/London) or an offset (+01:00); pass it whenever you know it. A type timed by a wall clock is read in it, and the server adds source_time saying so; left out, the server's own zone is used. A type that reads every time in its own zone (a lab result, a blood pressure reading, a visit) takes only the zone its Definition declares (describe_type shows it under meta.time_semantics) and refuses another"`
 }
 
 // SaveFactOutput is what save_fact answers: the fact as saved, and what became of it.

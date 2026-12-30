@@ -8,7 +8,7 @@ It is a client of Anam's service API and nothing more: it calls the daemon over 
 holds no state worth recovering, and offers only tools whose operations the daemon implements. The
 API contract is `docs/API.md` in the anam repo.
 
-Status: six reading tools and one resource, over what the daemon serves today; two selection tools,
+Status: seven reading tools and one resource, over what the daemon serves today; two selection tools,
 `save_selection` and `open_selection`; and two writing tools, `save_note` and
 `save_fact`, offered only when `ANAM_MCP_NOTE_TOKEN_FILE` is set.
 

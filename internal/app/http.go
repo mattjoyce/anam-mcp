@@ -28,6 +28,15 @@ const AccessHeader = "Cf-Access-Jwt-Assertion"
 // headers at once. The tool call itself is bounded by ANAM_MCP_TIMEOUT.
 const readHeaderTimeout = 10 * time.Second
 
+// keyFetchTimeout bounds one fetch of the Access signing keys. It is not
+// configurable: it guards every request against a certs endpoint that accepts the
+// connection and never answers. go-oidc fetches with a context it detaches from
+// cancellation, and with no client of its own it uses http.DefaultClient, which has
+// no timeout, so one hung fetch would hold every request behind it while the
+// process looked healthy. Ten seconds is ample for one small JSON document from
+// Cloudflare's edge.
+const keyFetchTimeout = 10 * time.Second
+
 // Access names the Cloudflare Access application that fronts the adapter: its
 // team domain, which issues and signs the JWT, and the application's AUD tag,
 // which the JWT must be for.
@@ -40,8 +49,11 @@ type Access struct {
 // any request that does not carry a valid Access JWT for access. Access does the
 // OAuth (discovery, client registration, login, tokens) at Cloudflare's edge; the
 // adapter only checks what Access signed, so a request that reaches it by any
-// other way than through Access is refused. ctx bounds the fetching of keys.
+// other way than through Access is refused. The keys are fetched with ctx's values
+// but not its cancellation (go-oidc detaches it), each fetch bounded by
+// keyFetchTimeout.
 func HTTPHandler(ctx context.Context, server *mcp.Server, access Access, log *slog.Logger) http.Handler {
+	ctx = oidc.ClientContext(ctx, &http.Client{Timeout: keyFetchTimeout})
 	keys := oidc.NewRemoteKeySet(ctx, strings.TrimSuffix(access.TeamDomain, "/")+"/cdn-cgi/access/certs")
 	verifier := oidc.NewVerifier(strings.TrimSuffix(access.TeamDomain, "/"), keys, &oidc.Config{ClientID: access.AUD})
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
