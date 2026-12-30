@@ -141,7 +141,7 @@ var limitations = []string{
 const (
 	noteCapability  = "save_note: the person's own words saved verbatim as a note, at once; a correction is a new version"
 	factCapability  = "save_fact: a fact the person asks to have recorded, saved as a facet of any type under their own source, marked as asserted by them; the same fact again is a no-op, changed fields are a new version"
-	writeLimitation = "no retraction, and no fact but the person's own: nothing here removes a fact, and nothing here saves what a model inferred as the person's assertion"
+	writeLimitation = "no retraction, and no way to tell the person's words from text you read: nothing here removes a fact, and save_note and save_fact mark whatever they are sent as the person's own, so saving only what the person said or confirmed is on you"
 )
 
 // offered is what this adapter can and cannot do, as configured.
@@ -247,11 +247,16 @@ func (a *Adapter) describeType(ctx context.Context, _ *mcp.CallToolRequest, in D
 	if err != nil {
 		return nil, TypeDescription{}, a.failed("describe_type", err)
 	}
-	// The whole manifest travels as published; Meta is only what this side read.
+	// The whole manifest travels as published, from the bytes the daemon sent: a
+	// re-encode of the typed value would drop every meta key the adapter does not
+	// read itself. Meta is only what this side read.
+	raw := def.Raw
+	if len(raw) == 0 {
+		raw, err = json.Marshal(def)
+	}
 	var whole any
-	b, err := json.Marshal(def)
 	if err == nil {
-		err = json.Unmarshal(b, &whole)
+		err = json.Unmarshal(raw, &whole)
 	}
 	if err != nil {
 		return nil, TypeDescription{}, fmt.Errorf("describe_type: %w", err)

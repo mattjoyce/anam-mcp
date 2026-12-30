@@ -6,10 +6,12 @@ import (
 	"errors"
 )
 
-// The values the daemon's /v1 routes answer with, as the adapter reads them. They
-// mirror the anam repo's internal/api package field for field; the adapter cannot
-// import it, so this is the contract spelled on this side of the boundary. Every
-// wire key is snake_case.
+// The values the daemon's /v1 routes answer with, as the adapter reads them: the
+// fields the adapter uses, spelled on this side of the boundary because the adapter
+// cannot import the anam repo's internal/api package. They are not a full mirror;
+// a key the daemon adds that is not declared here is dropped on decode, so a value
+// a tool promises verbatim must travel as raw JSON (Definition.Raw). Every wire key
+// is snake_case.
 
 // Status is the answer to GET /v1/status.
 type Status struct {
@@ -104,10 +106,27 @@ type Definition struct {
 	Meta     DefinitionMeta  `json:"meta"`
 	Schema   json.RawMessage `json:"schema"`
 	Handling json.RawMessage `json:"handling,omitempty"`
+	// Raw is the manifest exactly as the daemon sent it, every key of meta
+	// included (series, min_binding_assurance and whatever Anam adds later), so a
+	// tool that promises the Definition as published can serve it whole. Meta holds
+	// only the fields the adapter reads for itself.
+	Raw json.RawMessage `json:"-"`
+}
+
+// UnmarshalJSON decodes the fields the adapter reads and keeps the bytes whole in Raw.
+func (d *Definition) UnmarshalJSON(b []byte) error {
+	type fields Definition // without this method, so the decode does not recurse
+	var f fields
+	if err := json.Unmarshal(b, &f); err != nil {
+		return err
+	}
+	*d = Definition(f)
+	d.Raw = append(json.RawMessage(nil), b...)
+	return nil
 }
 
 // DefinitionMeta is the part of a manifest the adapter reads for itself; the rest
-// of the meta travels on in Raw.
+// of the meta travels on in Definition.Raw.
 type DefinitionMeta struct {
 	FacetType         string        `json:"facet_type"`
 	DefinitionVersion int           `json:"definition_version"`

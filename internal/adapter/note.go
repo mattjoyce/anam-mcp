@@ -38,7 +38,7 @@ var saveNoteTool = &mcp.Tool{
 		"save_note answers with, and never in the future. Saving the same words at the same minute again " +
 		"changes nothing. To correct a note, pass the id and at it was saved with, and the new words: the record " +
 		"keeps both versions. Tell the person what was saved.",
-	Annotations: writesOnce(),
+	Annotations: writesPerMinute(),
 }
 
 // SaveNoteInput is the person's words and what they are about.
@@ -192,8 +192,18 @@ func (a *Adapter) noteClock(d anam.Definition, zone string) (writerClock, error)
 	return writerClock{loc: loc, name: ft.Zone, basis: "assumption"}, nil
 }
 
+// writesPerMinute is save_note's: not idempotent, since a note's identity
+// takes the present minute when at is left out, so the same words sent again a
+// minute later are a second note (DESIGN §3: annotations describe effects
+// accurately).
+func writesPerMinute() *mcp.ToolAnnotations {
+	f := false
+	return &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &f, IdempotentHint: false, OpenWorldHint: &f}
+}
+
 // writesOnce marks a tool that adds to the record and destroys nothing, and that
-// changes nothing more when called again with the same input.
+// changes nothing more when called again with the same input: save_fact, whose
+// identity is composed from the fields.
 func writesOnce() *mcp.ToolAnnotations {
 	f := false
 	return &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &f, IdempotentHint: true, OpenWorldHint: &f}

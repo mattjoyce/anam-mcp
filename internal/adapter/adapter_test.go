@@ -233,6 +233,11 @@ func TestDescribeType(t *testing.T) {
 	if def["schema"] == nil || def["meta"] == nil {
 		t.Errorf("definition lacks meta or schema: %v", d.Definition)
 	}
+	// The Definition travels as published: a meta key the adapter does not read for
+	// itself, such as the gate's binding floor, reaches the model too.
+	if meta, _ := def["meta"].(map[string]any); meta["min_binding_assurance"] == nil {
+		t.Errorf("definition meta lost min_binding_assurance: %v", def["meta"])
+	}
 	if err := call(context.Background(), h.session, "describe_type", map[string]any{"type": "no.such-type"}, nil); err == nil || !strings.Contains(err.Error(), "no.such-type") {
 		t.Errorf("an unknown type is named in the error, got %v", err)
 	}
