@@ -32,6 +32,15 @@ func TestConfigFromEnv(t *testing.T) {
 		{"team domain over http", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvHTTPAddr: "127.0.0.1:8790", EnvAccessTeamDomain: "http://example.cloudflareaccess.com", EnvAccessAUD: "aud-tag"}, Config{}, EnvAccessTeamDomain},
 		{"http addr without port", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvHTTPAddr: "localhost", EnvAccessTeamDomain: "https://example.cloudflareaccess.com", EnvAccessAUD: "aud-tag"}, Config{}, EnvHTTPAddr + "=\"localhost\""},
 		{"access without http", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvAccessAUD: "aud-tag"}, Config{}, EnvHTTPAddr},
+		{"key fetch timeout", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvHTTPAddr: "127.0.0.1:8790", EnvAccessTeamDomain: "https://example.cloudflareaccess.com", EnvAccessAUD: "aud-tag", EnvKeyFetchTimeout: "3s"},
+			Config{Server: "http://127.0.0.1:8787", Timeout: DefaultTimeout, Margin: DefaultMargin, MaxBody: DefaultMaxBody, KeyFetchTimeout: 3 * time.Second, HTTPAddr: "127.0.0.1:8790", Access: Access{TeamDomain: "https://example.cloudflareaccess.com", AUD: "aud-tag"}}, ""},
+		{"key fetch timeout too long", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvHTTPAddr: "127.0.0.1:8790", EnvAccessTeamDomain: "https://example.cloudflareaccess.com", EnvAccessAUD: "aud-tag", EnvKeyFetchTimeout: "5m"}, Config{}, EnvKeyFetchTimeout + "=\"5m\""},
+		{"key fetch timeout too short", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvHTTPAddr: "127.0.0.1:8790", EnvAccessTeamDomain: "https://example.cloudflareaccess.com", EnvAccessAUD: "aud-tag", EnvKeyFetchTimeout: "10ms"}, Config{}, EnvKeyFetchTimeout + "=\"10ms\""},
+		{"key fetch timeout without http", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvKeyFetchTimeout: "3s"}, Config{}, EnvHTTPAddr},
+		{"public url", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvPublicURL: "https://anam.example.com/"},
+			Config{Server: "http://127.0.0.1:8787", Timeout: DefaultTimeout, Margin: DefaultMargin, MaxBody: DefaultMaxBody, PublicURL: "https://anam.example.com"}, ""},
+		{"public url not a url", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvPublicURL: "anam.example.com"}, Config{}, EnvPublicURL},
+		{"public url with a query", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "UTC", EnvPublicURL: "https://anam.example.com/?x=1"}, Config{}, EnvPublicURL},
 		{"no server", map[string]string{EnvZone: "UTC"}, Config{}, EnvServer + " is not set"},
 		{"no zone", map[string]string{EnvServer: "http://127.0.0.1:8787"}, Config{}, EnvZone + " is not set"},
 		{"local zone", map[string]string{EnvServer: "http://127.0.0.1:8787", EnvZone: "Local"}, Config{}, EnvZone + " is not set"},
@@ -54,8 +63,11 @@ func TestConfigFromEnv(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got.Server != c.want.Server || got.TokenFile != c.want.TokenFile || got.NoteTokenFile != c.want.NoteTokenFile || got.Timeout != c.want.Timeout || got.Margin != c.want.Margin ||
-				got.HTTPAddr != c.want.HTTPAddr || got.Access != c.want.Access {
+				got.HTTPAddr != c.want.HTTPAddr || got.Access != c.want.Access || got.PublicURL != c.want.PublicURL {
 				t.Errorf("config = %+v, want %+v", got, c.want)
+			}
+			if want := c.want.KeyFetchTimeout; want == 0 && got.KeyFetchTimeout != DefaultKeyFetchTimeout || want != 0 && got.KeyFetchTimeout != want {
+				t.Errorf("key fetch timeout = %s, want %s (zero: the default)", got.KeyFetchTimeout, want)
 			}
 			if got.Zone == nil || got.Zone.String() != c.env[EnvZone] {
 				t.Errorf("zone = %v, want %s", got.Zone, c.env[EnvZone])

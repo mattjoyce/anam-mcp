@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,14 +30,12 @@ const AccessHeader = "Cf-Access-Jwt-Assertion"
 // headers at once. The tool call itself is bounded by ANAM_MCP_TIMEOUT.
 const readHeaderTimeout = 10 * time.Second
 
-// keyFetchTimeout bounds one fetch of the Access signing keys. It is not
-// configurable: it guards every request against a certs endpoint that accepts the
-// connection and never answers. go-oidc fetches with a context it detaches from
-// cancellation, and with no client of its own it uses http.DefaultClient, which has
-// no timeout, so one hung fetch would hold every request behind it while the
-// process looked healthy. Ten seconds is ample for one small JSON document from
-// Cloudflare's edge.
-const keyFetchTimeout = 10 * time.Second
+// keysUnfetched is how go-oidc's RemoteKeySet starts the error it returns when it
+// could not fetch the keys, as against a JWT no key it holds verifies. Not
+// configurable: go-oidc writes it (v3.21.0, jwks.go), and the verifier flattens the
+// error with %v, so the key set is the last place the two are told apart.
+// TestHTTPHandlerKeysUnreachable fails if a go-oidc upgrade changes it.
+const keysUnfetched = "fetching keys"
 
 // Access names the Cloudflare Access application that fronts the adapter: its
 // team domain, which issues and signs the JWT, and the application's AUD tag,
@@ -49,13 +49,16 @@ type Access struct {
 // any request that does not carry a valid Access JWT for access. Access does the
 // OAuth (discovery, client registration, login, tokens) at Cloudflare's edge; the
 // adapter only checks what Access signed, so a request that reaches it by any
-// other way than through Access is refused. The keys are fetched with ctx's values
-// but not its cancellation (go-oidc detaches it), each fetch bounded by
-// keyFetchTimeout.
-func HTTPHandler(ctx context.Context, server *mcp.Server, access Access, log *slog.Logger) http.Handler {
-	ctx = oidc.ClientContext(ctx, &http.Client{Timeout: keyFetchTimeout})
-	keys := oidc.NewRemoteKeySet(ctx, strings.TrimSuffix(access.TeamDomain, "/")+"/cdn-cgi/access/certs")
+// other way than through Access is refused (401). When the keys to check it with
+// cannot be fetched, the request is refused as unavailable (503 with Retry-After),
+// not as unauthorised: the fault is the adapter's, and a client that retries
+// should not be sent back to log in. The keys are fetched with ctx's values but
+// not its cancellation (go-oidc detaches it), each fetch bounded by keyFetch.
+func HTTPHandler(ctx context.Context, server *mcp.Server, access Access, keyFetch time.Duration, log *slog.Logger) http.Handler {
+	ctx = oidc.ClientContext(ctx, &http.Client{Timeout: keyFetch})
+	keys := watchedKeys{oidc.NewRemoteKeySet(ctx, strings.TrimSuffix(access.TeamDomain, "/")+"/cdn-cgi/access/certs")}
 	verifier := oidc.NewVerifier(strings.TrimSuffix(access.TeamDomain, "/"), keys, &oidc.Config{ClientID: access.AUD})
+	retryAfter := strconv.Itoa(int(math.Ceil(keyFetch.Seconds())))
 	mcpHandler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless:                    true,
 		PropagateRequestCancellation: true,
@@ -73,13 +76,42 @@ func HTTPHandler(ctx context.Context, server *mcp.Server, access Access, log *sl
 			http.Error(w, "anam-mcp answers only through Cloudflare Access", http.StatusUnauthorized)
 			return
 		}
-		if _, err := verifier.Verify(r.Context(), token); err != nil {
+		fetch := &keyFetchOutcome{}
+		if _, err := verifier.Verify(context.WithValue(r.Context(), keyFetchKey{}, fetch), token); err != nil {
+			if fetch.failed {
+				log.Error("anam-mcp: could not fetch the Access signing keys", "error", err)
+				w.Header().Set("Retry-After", retryAfter)
+				http.Error(w, "anam-mcp cannot check Access logins right now; try again shortly", http.StatusServiceUnavailable)
+				return
+			}
 			log.Warn("anam-mcp: refused a request with an invalid Access JWT", "error", err)
 			http.Error(w, "anam-mcp answers only through Cloudflare Access", http.StatusUnauthorized)
 			return
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// keyFetchKey carries a request's keyFetchOutcome to the key set.
+type keyFetchKey struct{}
+
+// keyFetchOutcome records whether checking one request's JWT needed keys that
+// could not be fetched.
+type keyFetchOutcome struct{ failed bool }
+
+// watchedKeys is the Access key set, noting on the request's outcome when the keys
+// could not be fetched. The JWT itself cannot set it: the key set's errors carry
+// no text from the JWT, and only go-oidc writes keysUnfetched.
+type watchedKeys struct{ keys *oidc.RemoteKeySet }
+
+func (k watchedKeys) VerifySignature(ctx context.Context, jwt string) ([]byte, error) {
+	payload, err := k.keys.VerifySignature(ctx, jwt)
+	if err != nil && strings.HasPrefix(err.Error(), keysUnfetched) {
+		if o, ok := ctx.Value(keyFetchKey{}).(*keyFetchOutcome); ok {
+			o.failed = true
+		}
+	}
+	return payload, err
 }
 
 // serveHTTP serves h on addr until ctx ends, then gives in-flight calls the

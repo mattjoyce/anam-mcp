@@ -59,6 +59,8 @@ type Client struct {
 	margin  time.Duration
 	maxBody int64
 	http    *http.Client
+	// refused, when set, is told each time the daemon refuses the token (401).
+	refused func()
 }
 
 // New makes a client of the daemon at server. tokenFile may be empty for a daemon
@@ -96,6 +98,12 @@ func New(server, tokenFile string, timeout, margin time.Duration, maxBody int64)
 	}
 	return c, nil
 }
+
+// OnTokenRefused has f called each time the daemon answers 401, that is, refuses
+// the token this client was made with. Set it before the client is used. The token
+// is read once, at New, so a refused token stays refused until the process starts
+// again.
+func (c *Client) OnTokenRefused(f func()) { c.refused = f }
 
 // Server is the daemon's base URL, for an error that names it.
 func (c *Client) Server() string { return c.server }
@@ -265,6 +273,9 @@ func (c *Client) do(ctx context.Context, method, path string, q url.Values, body
 		return fmt.Errorf("%w: %s: %w", ErrUnreachable, c.server, unwrapURL(err))
 	}
 	defer resp.Body.Close() //nolint:errcheck // nothing to do with a close error on a read body
+	if resp.StatusCode == http.StatusUnauthorized && c.refused != nil {
+		c.refused()
+	}
 	answer, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBody+1))
 	if err != nil {
 		return fmt.Errorf("%w: %s: reading the answer: %w", ErrUnreachable, c.server, err)
