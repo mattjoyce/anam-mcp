@@ -4,8 +4,10 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mattjoyce/anam-mcp/internal/adapter"
+	"github.com/mattjoyce/anam-mcp/internal/anam"
 )
 
 // bpSelection picks every blood-pressure reading.
@@ -79,5 +81,43 @@ func TestSelectionRefusals(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s %v = %v, want an error saying %q", c.tool, c.args, err, c.want)
 		}
+	}
+}
+
+// A selection links to the person's pages at the base the adapter was given, and
+// with no base answers its code alone: over HTTP the daemon's own address is the
+// adapter's, not one the person's browser reaches.
+func TestSelectionPages(t *testing.T) {
+	d := startDaemon(t, bpSource, []string{bpType})
+	client, err := anam.New(d.URL, d.TokenFile, 10*time.Second, 5*time.Second, 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := func() time.Time { return time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC) }
+	for _, c := range []struct{ name, base, want string }{
+		{"public base", "https://anam.example.com/", "https://anam.example.com"},
+		{"no base", "", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a := adapter.New(client, time.UTC, now, "test").WithPages(c.base)
+			cs := connectServer(t, a.Server(), "")
+			var saved adapter.SelectionOutput
+			if err := call(context.Background(), cs, "save_selection", map[string]any{"program": bpSelection}, &saved); err != nil {
+				t.Fatal(err)
+			}
+			if saved.Ref != "sel:"+saved.Code {
+				t.Fatalf("saved = %+v, want its code", saved)
+			}
+			if c.want == "" {
+				if saved.TimelineURL != "" || saved.HighlightURL != "" || saved.SelectURL != "" {
+					t.Errorf("with no base, addresses = %s, %s, %s, want none", saved.TimelineURL, saved.HighlightURL, saved.SelectURL)
+				}
+				return
+			}
+			if saved.TimelineURL != c.want+"/?sel="+saved.Code || saved.SelectURL != c.want+"/select?sel="+saved.Code ||
+				!strings.HasPrefix(saved.HighlightURL, c.want+"/?sel=") {
+				t.Errorf("addresses = %s, %s, %s, want them at %s", saved.TimelineURL, saved.SelectURL, saved.HighlightURL, c.want)
+			}
+		})
 	}
 }

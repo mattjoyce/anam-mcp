@@ -79,7 +79,12 @@ func connect(t *testing.T, url, tokenFile, protocol string) *mcp.ClientSession {
 		t.Fatal(err)
 	}
 	now := func() time.Time { return time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC) }
-	server := adapter.New(client, time.UTC, now, "test").Server()
+	return connectServer(t, adapter.New(client, time.UTC, now, "test").Server(), protocol)
+}
+
+// connectServer connects a client to server over in-memory transports.
+func connectServer(t *testing.T, server *mcp.Server, protocol string) *mcp.ClientSession {
+	t.Helper()
 	st, ct := mcp.NewInMemoryTransports()
 	ctx := context.Background()
 	ss, err := server.Connect(ctx, st, nil)

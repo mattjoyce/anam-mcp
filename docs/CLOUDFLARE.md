@@ -151,6 +151,16 @@ docker run -d --name anam-mcp --restart unless-stopped --network host --user 655
   want Claude on the web to save notes and facts.
 - The adapter will not start with `ANAM_MCP_HTTP_ADDR` set and either Access variable missing.
 - On the host, `curl -X POST http://127.0.0.1:8790/mcp` answers 401: no JWT, no answer.
+- Give the container a stop timeout longer than `ANAM_MCP_TIMEOUT` plus `ANAM_MCP_NETWORK_MARGIN`
+  (35s by default), such as `--stop-timeout 40` or `stop_grace_period: 40s` in compose. On a stop
+  the adapter lets calls in flight finish for that long; Docker's own default of 10s cuts them off.
+- Keep `--restart unless-stopped`. When the daemon refuses one of the adapter's tokens (401), the
+  adapter drains and exits with an error, and the restart reads the token files afresh: after a
+  rotation, replace the file and the next refused call brings the new token in.
+- A saved selection links to the person's pages only when `ANAM_MCP_PUBLIC_URL` names the
+  daemon's address as their browser reaches it (behind its own Access application). Without it the
+  adapter answers the `sel:` code alone: `ANAM_SERVER` here is loopback, which no remote browser
+  reaches.
 
 ## 6. Point the hostname at the tunnel
 
@@ -210,8 +220,9 @@ login; log in with the allowed address. Then ask something that needs `describe_
 | Logged in, then 404 | No tunnel route for the hostname; the request fell through to the catch-all (step 6) |
 | Logged in, then 502 | The route is there but nothing listens on the port, or the adapter listens on another address |
 | Logged in, then 401 with a plain body | The adapter refused the JWT: `docker logs anam-mcp` says why. Most often the AUD changed (app recreated) or the team domain is wrong |
+| Logged in, then 503 with `Retry-After` | The adapter could not fetch the team's signing keys within `ANAM_MCP_KEY_FETCH_TIMEOUT`: the host's outbound network or Cloudflare. The log says which |
 | 403 from the adapter | The MCP SDK's DNS-rebinding guard; the adapter turns it off for HTTP, so check the build is current |
-| A tool fails with 401 or 403 from the daemon | The reader token: the file, its hash in the daemon's principals, a daemon restart after adding it |
+| A tool fails with 401 or 403 from the daemon | The reader token: the file, its hash in the daemon's principals, a daemon restart after adding it. A 401 also restarts the adapter, so a restart count that climbs in `docker ps` means the token file is wrong |
 
 ## Revoking
 

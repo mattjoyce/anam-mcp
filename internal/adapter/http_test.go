@@ -98,7 +98,7 @@ func serveHTTP(t *testing.T, issuer *accessIssuer, aud string) string {
 	now := func() time.Time { return time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC) }
 	server := adapter.New(client, time.UTC, now, "test").Server()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := app.HTTPHandler(t.Context(), server, app.Access{TeamDomain: issuer.url, AUD: aud}, log)
+	h := app.HTTPHandler(t.Context(), server, app.Access{TeamDomain: issuer.url, AUD: aud}, app.DefaultKeyFetchTimeout, log)
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv.URL

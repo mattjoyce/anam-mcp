@@ -66,9 +66,9 @@ type SelectionOutput struct {
 	Ref          string `json:"ref" jsonschema:"the code as the person reads and pastes it: sel:<code>"`
 	Hash         string `json:"hash" jsonschema:"the SHA-256 of the program as saved, which the code is the start of"`
 	Program      string `json:"program" jsonschema:"the program as saved: a program the select page's criteria could make is saved in their one layout"`
-	TimelineURL  string `json:"timeline_url" jsonschema:"the person's timeline drawing only what the selection picks; it opens in their browser with their own login"`
-	HighlightURL string `json:"highlight_url" jsonschema:"the timeline drawing every facet with the selection's picked out"`
-	SelectURL    string `json:"select_url" jsonschema:"the select page opened at the code, its criteria drawn when the program is one they make"`
+	TimelineURL  string `json:"timeline_url,omitempty" jsonschema:"the person's timeline drawing only what the selection picks, for their browser; absent when this adapter knows no address their browser reaches, and then give them the ref"`
+	HighlightURL string `json:"highlight_url,omitempty" jsonschema:"the timeline drawing every facet with the selection's picked out; absent as timeline_url is"`
+	SelectURL    string `json:"select_url,omitempty" jsonschema:"the select page opened at the code, its criteria drawn when the program is one they make; absent as timeline_url is"`
 }
 
 // OpenSelectionInput is a code and the projection its facets are read through.
@@ -169,15 +169,16 @@ func sortFacets(fs []SelectedFacet) {
 	})
 }
 
-// selectionOutput is a saved selection with the person's pages addressed on the
-// daemon this adapter calls.
+// selectionOutput is a saved selection with the person's pages addressed at the
+// adapter's pages base, or with no addresses when it has none.
 func (a *Adapter) selectionOutput(s anam.Selection) SelectionOutput {
-	base := a.client.Server()
-	code := url.QueryEscape(s.Code)
-	return SelectionOutput{
-		Code: s.Code, Ref: "sel:" + s.Code, Hash: s.Hash, Program: s.Program,
-		TimelineURL:  base + s.URL,
-		HighlightURL: base + "/?sel=" + code + "&selmode=highlight",
-		SelectURL:    base + "/select?sel=" + code,
+	out := SelectionOutput{Code: s.Code, Ref: "sel:" + s.Code, Hash: s.Hash, Program: s.Program}
+	if a.pages == "" {
+		return out
 	}
+	code := url.QueryEscape(s.Code)
+	out.TimelineURL = a.pages + s.URL
+	out.HighlightURL = a.pages + "/?sel=" + code + "&selmode=highlight"
+	out.SelectURL = a.pages + "/select?sel=" + code
+	return out
 }

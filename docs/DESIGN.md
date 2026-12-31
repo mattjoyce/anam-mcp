@@ -183,6 +183,13 @@ The process can die at any request boundary and be restarted by its local client
 submission state; a pending assertion is recovered by Anam's reconciliation (API §6), never from
 this process's memory.
 
+Tokens are read once, at start. Over HTTP, a daemon that refuses one of them (401) ends the run:
+the adapter drains its calls in flight and exits with an error, and its supervisor's restart
+reads the token files as they are now (2026-12-31, review T5). A token rotated under a running
+adapter so costs one failed call, not every call until someone restarts it by hand. The adapter
+does not re-read the file itself: that would make identity mutable state inside a process meant
+to hold none. On stdio the local client owns the process, and a refused token fails the call.
+
 ## 7. Scenarios
 
 The service API's acceptance scenarios are API §9. These are the adapter's, written as what a
